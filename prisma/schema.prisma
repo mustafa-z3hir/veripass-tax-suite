@@ -1,0 +1,675 @@
+// =============================================================================
+// VERIPASS Compliance Suite — Prisma Şeması
+// Birincil: PostgreSQL 16 (docker-compose.yml)
+// Fallback: SQLite  → `npm run sqlite:setup` (scripts/make-sqlite-schema.ts bu dosyadan üretir)
+//
+// Mimari kurallar için bkz. ARCHITECTURE.md
+//  - AuditLog asla UPDATE/DELETE edilmez (tenant bazlı SHA-256 hash zinciri)
+//  - CalculationRun: deterministik motor çıktısı + engineVersion + factorVersion + hash
+//  - AiExtraction: AI yalnızca alan çıkarır; hesaplama yapmaz
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------------------------------------------------------
+// ENUM'LAR
+// -----------------------------------------------------------------------------
+
+/// Çift modlu bağımsızlık mimarisi (ARCHITECTURE.md Kural 3)
+enum AccessMode {
+  CORPORATE_MODE // Mod A — veri girişi, hesaplama, CBAM XML & DPP üretimi
+  ASSURANCE_AUDIT_MODE // Mod B — salt-okunur güvence denetimi (GDS 3000 / 3410)
+}
+
+enum UserRole {
+  CORPORATE_ADMIN
+  CORPORATE_ANALYST
+  ASSURANCE_LEAD_AUDITOR
+  ASSURANCE_AUDITOR
+  PLATFORM_ADMIN
+}
+
+enum Locale {
+  tr
+  en
+}
+
+enum Sector {
+  IRON_STEEL
+  ALUMINIUM
+  AUTOMOTIVE_PARTS
+  TEXTILE
+  CEMENT
+  FERTILISER
+  OTHER
+}
+
+enum DocumentKind {
+  EINVOICE_XML // GİB UBL-TR e-Fatura
+  EDESPATCH_XML // GİB UBL-TR e-İrsaliye
+  MILL_CERT_3_1 // EN 10204 3.1 malzeme sertifikası
+  SUPPLIER_EMISSION_DECLARATION
+  PDF_OTHER
+  CBAM_REPORT_XML
+  OTHER
+}
+
+enum DocumentSource {
+  UPLOAD
+  SUPPLIER_PORTAL
+  SEED
+  API
+}
+
+enum ActivityCategory {
+  ELECTRICITY
+  NATURAL_GAS
+  DIESEL
+  CBAM_RAW_MATERIAL
+  OTHER
+}
+
+enum ReviewStatus {
+  AUTO_ACCEPTED // Güven skoru ≥ eşik, kural tabanlı
+  PENDING_REVIEW // İnsan onayı kuyruğunda (Human-in-the-Loop)
+  APPROVED
+  REJECTED
+}
+
+enum CalculationKind {
+  FACILITY_EMISSIONS
+  PRODUCT_SEE
+  CBAM_COST
+  TSRS2_SUMMARY
+  GEKAP_PLASTIC
+  EUDR_RISK
+  TRADE_EXCISE_VAT
+  CORPORATE_PILLAR2
+  INCENTIVES_RD
+  STAMP_KKDF_DHV
+  WITHHOLDING_TP
+  PAYROLL_SGK
+  FACILITY_PROPERTY_MTV
+  INFLATION_DEPRECIATION
+}
+
+enum EmissionDataSource {
+  SUPPLIER_VERIFIED // Tedarikçi beyanı + doğrulama
+  SUPPLIER_DECLARED // Tedarikçi beyanı, doğrulanmamış
+  EU_DEFAULT_VALUE // AB varsayılan değer (ceza artırımlı)
+  ESTIMATED
+}
+
+enum SubmissionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DppStatus {
+  DRAFT
+  PUBLISHED
+  REVOKED
+}
+
+enum AssuranceStandard {
+  GDS_3000
+  GDS_3410
+  ISAE_3000
+  ISAE_3410
+}
+
+enum AssuranceLevel {
+  LIMITED
+  REASONABLE
+}
+
+enum EngagementStatus {
+  PLANNING
+  FIELDWORK
+  REPORTING
+  CLOSED
+}
+
+enum FindingSeverity {
+  OBSERVATION
+  MINOR
+  MAJOR
+  CRITICAL
+}
+
+enum FindingStatus {
+  OPEN
+  MANAGEMENT_RESPONDED
+  CLOSED
+}
+
+enum SamplingMethod {
+  RANDOM_SEEDED
+  MONETARY_UNIT
+  JUDGEMENTAL
+}
+
+// -----------------------------------------------------------------------------
+// KİMLİK & MULTI-TENANCY
+// -----------------------------------------------------------------------------
+
+/// Müşteri şirket (tenant). Tüm iş verisi tenantId ile izole edilir.
+model Tenant {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  legalName     String
+  vkn           String   @unique // Vergi Kimlik No (10 hane)
+  city          String
+  district      String?
+  country       String   @default("TR")
+  sector        Sector
+  isBistListed  Boolean  @default(false)
+  defaultLocale Locale   @default(tr)
+  /// GS1 Türkiye firma öneki (GTIN üretimi için)
+  gs1CompanyPrefix String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  memberships       Membership[]
+  facilities        Facility[]
+  suppliers         Supplier[]
+  products          Product[]
+  documents         Document[]
+  invoices          Invoice[]
+  calculationRuns   CalculationRun[]
+  priceScenarios    CarbonPriceScenario[]
+  passports         DigitalProductPassport[]
+  supplierTokens    SupplierAccessToken[]
+  auditLogs         AuditLog[]
+  engagements       AssuranceEngagement[]
+  findings          AuditFinding[]
+  aiExtractions     AiExtraction[]
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  fullName  String
+  locale    Locale   @default(tr)
+  title     String?
+  createdAt DateTime @default(now())
+
+  memberships Membership[]
+  findings    AuditFinding[] @relation("FindingAuthor")
+}
+
+/// Kullanıcı ↔ Tenant ↔ Mod. Aynı kullanıcı aynı tenant'ta yalnızca TEK moda sahip olabilir
+/// (GDS 3000 bağımsızlık: denetçi, kendi girdiği veriyi denetleyemez).
+model Membership {
+  id        String     @id @default(cuid())
+  userId    String
+  tenantId  String
+  role      UserRole
+  mode      AccessMode
+  createdAt DateTime   @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tenantId]) // tek tenant'ta tek mod → Mod A/B çakışması DB seviyesinde engellenir
+  @@index([tenantId, mode])
+}
+
+// -----------------------------------------------------------------------------
+// TESİS, TEDARİKÇİ, ÜRÜN & ÜRÜN AĞACI (BOM)
+// -----------------------------------------------------------------------------
+
+model Facility {
+  id              String  @id @default(cuid())
+  tenantId        String
+  name            String
+  /// CBAM "installation" tanımlayıcısı (AB CBAM Registry / UN/LOCODE bazlı)
+  installationId  String?
+  unLocode        String? // ör. TRIZT (İzmit)
+  address         String
+  city            String
+  country         String  @default("TR")
+  latitude        Float?
+  longitude       Float?
+  /// DPP'de tesis adını/adresini halka açık sayfada maskele (ticari sır)
+  maskOnPublicDpp Boolean @default(false)
+  /// TR-ETS kapsamında mı (Madde 9 mahsubu için)
+  inTrEts         Boolean @default(false)
+  createdAt       DateTime @default(now())
+
+  tenant     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  activities FacilityActivity[]
+  products   Product[]
+  invoices   Invoice[]
+
+  @@index([tenantId])
+}
+
+/// Dönemsel tesis faaliyet verisi (e-Fatura satırlarından veya manuel girişten türetilir)
+model FacilityActivity {
+  id             String   @id @default(cuid())
+  facilityId     String
+  periodYear     Int
+  periodQuarter  Int? // null = yıllık
+  electricityMwh Float    @default(0)
+  naturalGasSm3  Float    @default(0)
+  dieselLitre    Float    @default(0)
+  processTco2    Float    @default(0)
+  /// Sertifikalı yenilenebilir elektrik (YEK-G) — piyasa bazlı Scope 2 için
+  renewableMwh   Float    @default(0)
+  source         String   @default("MANUAL") // MANUAL | EINVOICE_AGGREGATE | SEED
+  createdAt      DateTime @default(now())
+
+  facility Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+
+  @@unique([facilityId, periodYear, periodQuarter])
+}
+
+model Supplier {
+  id           String  @id @default(cuid())
+  tenantId     String
+  legalName    String
+  vkn          String?
+  country      String  @default("TR")
+  contactName  String?
+  contactEmail String?
+  /// Tedarik edilen ana malzeme (ör. "Sıcak haddelenmiş rulo sac")
+  materialName String?
+  cnCode       String?
+  createdAt    DateTime @default(now())
+
+  tenant      Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tokens      SupplierAccessToken[]
+  submissions SupplierSubmission[]
+  bomLines    BomComponent[]
+
+  @@unique([tenantId, vkn])
+  @@index([tenantId])
+}
+
+model Product {
+  id                 String  @id @default(cuid())
+  tenantId           String
+  facilityId         String
+  sku                String
+  nameTr             String
+  nameEn             String
+  /// AB Kombine Nomenklatür (CN) / GTİP — 8 hane
+  cnCode             String
+  gtin               String? // GS1 GTIN-13/14 (kontrol hanesi doğrulanır)
+  sector             Sector
+  /// Dönemsel üretim (ton) ve AB'ye ihracat (ton) — CBAM hesaplaması için
+  annualProductionT  Float   @default(0)
+  annualEuExportT    Float   @default(0)
+  /// Tesis emisyonlarından kütle bazlı tahsis payı (0..1)
+  allocationShare    Float   @default(0)
+  recycledContentPct Float?
+  /// Malzeme kompozisyonu: [{ material, materialEn, pct }]
+  composition        Json?
+  /// Tamir/geri dönüşüm talimatları, demontaj bilgisi (EN 18239 rol görünümü)
+  circularityInfo    Json?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant          Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  facility        Facility                 @relation(fields: [facilityId], references: [id])
+  bom             BomComponent[]
+  passports       DigitalProductPassport[]
+  calculationRuns CalculationRun[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, cnCode])
+}
+
+/// Ürün ağacı satırı = CBAM "öncül madde" (precursor) → Scope 3 gömülü emisyon katkısı
+model BomComponent {
+  id                    String             @id @default(cuid())
+  productId             String
+  supplierId            String?
+  name                  String
+  cnCode                String?
+  /// 1 ton nihai ürün başına kullanılan öncül miktarı (ton)
+  tonnesPerTonneProduct Float
+  /// Öncülün spesifik gömülü emisyonu (tCO2e/ton)
+  seeTco2PerT           Float
+  seeSource             EmissionDataSource @default(ESTIMATED)
+
+  product  Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  supplier Supplier? @relation(fields: [supplierId], references: [id])
+
+  @@index([productId])
+}
+
+// -----------------------------------------------------------------------------
+// BELGE & e-FATURA VERİ MOTORU
+// -----------------------------------------------------------------------------
+
+model Document {
+  id          String         @id @default(cuid())
+  tenantId    String
+  kind        DocumentKind
+  source      DocumentSource
+  fileName    String
+  mimeType    String
+  sizeBytes   Int
+  /// Ham içeriğin SHA-256 özeti — AuditLog ile çapraz doğrulanır
+  sha256      String
+  /// XML belgeler için ham içerik (MVP). Üretimde nesne depolama (S3/MinIO) anahtarı kullanılır.
+  content     String?
+  storageKey  String?
+  uploadedBy  String? // userId veya "supplier:<supplierId>"
+  createdAt   DateTime       @default(now())
+
+  tenant        Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice       Invoice?
+  aiExtractions AiExtraction[]
+  submissions   SupplierSubmission[]
+
+  @@unique([tenantId, sha256]) // aynı belge iki kez yüklenemez
+  @@index([tenantId, kind])
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  tenantId      String
+  documentId    String   @unique
+  facilityId    String?
+  invoiceNo     String
+  uuid          String?  // GİB ETTN
+  profileId     String?  // TEMELFATURA | TICARIFATURA | IHRACAT ...
+  issueDate     DateTime
+  supplierName  String
+  supplierVkn   String
+  customerName  String
+  customerVkn   String
+  currency      String   @default("TRY")
+  payableAmount Float
+  createdAt     DateTime @default(now())
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  document Document      @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  facility Facility?     @relation(fields: [facilityId], references: [id])
+  lines    InvoiceLine[]
+
+  @@unique([tenantId, supplierVkn, invoiceNo])
+  @@index([tenantId, issueDate])
+}
+
+model InvoiceLine {
+  id                 String           @id @default(cuid())
+  invoiceId          String
+  lineNo             String
+  description        String
+  quantity           Float
+  unitCode           String // UBL/UN-ECE Rec.20: KWH, MTQ, TNE, KGM, LTR, C62
+  amount             Float
+  currency           String
+  cnCode             String?
+  category           ActivityCategory
+  normalizedQuantity Float
+  normalizedUnit     String // MWh | Sm3 | L | t | -
+  /// Kural tabanlı sınıflandırıcının güven skoru (0..1) — AI değildir
+  confidence         Float
+  classifierReason   String
+  reviewStatus       ReviewStatus
+  reviewedBy         String?
+  reviewedAt         DateTime?
+  reviewNote         String?
+  /// Satır içeriğinin SHA-256 özeti (AuditLog'a yazılır)
+  lineHash           String
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, lineNo])
+  @@index([reviewStatus])
+}
+
+/// AI SINIRI: Yalnızca yapılandırılmamış belgeden alan çıkarımı. Hesaplama YAPMAZ.
+model AiExtraction {
+  id          String       @id @default(cuid())
+  tenantId    String
+  documentId  String
+  model       String // ör. "simulated-extractor-v1"
+  /// Çıkarılan alanlar: { field: { value, confidence } }
+  fields      Json
+  confidence  Float // genel güven skoru (0..1)
+  reviewStatus ReviewStatus
+  reviewedBy  String?
+  reviewedAt  DateTime?
+  createdAt   DateTime     @default(now())
+
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  document Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, reviewStatus])
+}
+
+// -----------------------------------------------------------------------------
+// DETERMİNİSTİK HESAPLAMA & FİNANSAL SİMÜLATÖR
+// -----------------------------------------------------------------------------
+
+/// Her deterministik motor çağrısının değiştirilemez kaydı (yeniden üretilebilirlik)
+model CalculationRun {
+  id            String          @id @default(cuid())
+  tenantId      String
+  kind          CalculationKind
+  productId     String?
+  facilityId    String?
+  periodYear    Int
+  engineVersion String
+  factorVersion String
+  inputs        Json
+  outputs       Json
+  inputHash     String
+  outputHash    String
+  createdBy     String
+  createdAt     DateTime        @default(now())
+
+  tenant    Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product   Product?                 @relation(fields: [productId], references: [id])
+  passports DigitalProductPassport[]
+
+  @@index([tenantId, kind, periodYear])
+}
+
+/// CFO Kokpiti senaryosu: AB ETS / TR-ETS fiyatları ve ücretsiz tahsisat
+model CarbonPriceScenario {
+  id                    String   @id @default(cuid())
+  tenantId              String
+  name                  String
+  year                  Int
+  euEtsPriceEur         Float    @default(85)
+  trEtsPriceEur         Float    @default(25)
+  trFreeAllocationShare Float    @default(0)
+  isDefault             Boolean  @default(false)
+  createdAt             DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+}
+
+// -----------------------------------------------------------------------------
+// DİJİTAL ÜRÜN PASAPORTU (ESPR)
+// -----------------------------------------------------------------------------
+
+model DigitalProductPassport {
+  id                 String    @id @default(cuid())
+  tenantId           String
+  productId          String
+  calculationRunId   String?
+  gtin               String
+  batchNo            String
+  /// GS1 Digital Link göreli yolu: /dpp/01/{gtin}/10/{batchNo}
+  digitalLinkPath    String    @unique
+  status             DppStatus @default(DRAFT)
+  productionDate     DateTime?
+  embeddedTco2PerT   Float?
+  /// Gömülü emisyon bağımsız güvence (Mod B) ile doğrulandı mı
+  carbonVerified     Boolean   @default(false)
+  recycledContentPct Float?
+  composition        Json?
+  /// Pasaport içeriğinin kanonik JSON SHA-256 özeti (halka açık sayfada gösterilir)
+  payloadHash        String?
+  publishedAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  calculationRun CalculationRun? @relation(fields: [calculationRunId], references: [id])
+
+  @@unique([gtin, batchNo])
+  @@index([tenantId, status])
+}
+
+// -----------------------------------------------------------------------------
+// ZERO-LOGIN TEDARİKÇİ PORTALI
+// -----------------------------------------------------------------------------
+
+/// Giriş gerektirmeyen tek amaçlı link. DB'de yalnızca token'ın SHA-256 özeti saklanır.
+model SupplierAccessToken {
+  id           String    @id @default(cuid())
+  tenantId     String
+  supplierId   String
+  tokenHash    String    @unique
+  /// Demo kolaylığı için açık token önizlemesi (ilk 6 karakter) — tam token asla saklanmaz
+  tokenPrefix  String
+  requestedCn  String?
+  message      String?
+  expiresAt    DateTime
+  revokedAt    DateTime?
+  lastUsedAt   DateTime?
+  createdBy    String
+  createdAt    DateTime  @default(now())
+
+  tenant      Tenant               @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  supplier    Supplier             @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  submissions SupplierSubmission[]
+
+  @@index([tenantId, supplierId])
+}
+
+model SupplierSubmission {
+  id                   String           @id @default(cuid())
+  tokenId              String
+  supplierId           String
+  documentId           String?
+  cnCode               String?
+  /// Tedarikçinin beyan ettiği spesifik gömülü emisyon (tCO2e/ton)
+  declaredSeeTco2PerT  Float
+  /// TİCARİ SIR KALKANI: true ise ham reçete/fiyat alıcıya gösterilmez, yalnız katsayı paylaşılır
+  tradeSecretShield    Boolean          @default(true)
+  /// Kalkan açıkken API bu alanı alıcıya ASLA döndürmez
+  confidentialPayload  Json?
+  verificationNote     String?
+  status               SubmissionStatus @default(PENDING)
+  reviewedBy           String?
+  reviewedAt           DateTime?
+  createdAt            DateTime         @default(now())
+
+  token    SupplierAccessToken @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  supplier Supplier            @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  document Document?           @relation(fields: [documentId], references: [id])
+
+  @@index([supplierId, status])
+}
+
+// -----------------------------------------------------------------------------
+// KRİPTOGRAFİK DENETİM İZİ (APPEND-ONLY)
+// -----------------------------------------------------------------------------
+
+/// Tenant bazlı SHA-256 hash zinciri. ASLA UPDATE / DELETE edilmez. Bkz. src/lib/audit/
+model AuditLog {
+  id           String   @id @default(cuid())
+  tenantId     String
+  seq          Int
+  actorId      String
+  actorMode    String // CORPORATE_MODE | ASSURANCE_AUDIT_MODE | SUPPLIER | SYSTEM
+  action       String // ör. DOCUMENT.INGESTED, INVOICE_LINE.APPROVED, CALCULATION.CBAM_COST
+  entityType   String
+  entityId     String
+  payload      Json
+  payloadHash  String
+  previousHash String
+  hash         String   @unique
+  hashVersion  String   @default("v1")
+  createdAt    DateTime
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, seq]) // zincir çatallanmasını engeller
+  @@index([tenantId, entityType, entityId])
+}
+
+// -----------------------------------------------------------------------------
+// GÜVENCE DENETİMİ ODASI (MOD B — GDS 3000 / 3410)
+// -----------------------------------------------------------------------------
+
+model AssuranceEngagement {
+  id                     String            @id @default(cuid())
+  tenantId               String
+  code                   String            @unique // ör. VP-GD-2026-014
+  standard               AssuranceStandard
+  level                  AssuranceLevel
+  periodYear             Int
+  scope                  String
+  leadAuditorEmail       String
+  status                 EngagementStatus  @default(PLANNING)
+  /// Bağımsızlık beyanı (IESBA / KGK Etik Kurallar) onay zamanı
+  independenceConfirmedAt DateTime?
+  createdAt              DateTime          @default(now())
+
+  tenant   Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  findings AuditFinding[]
+  samples  SampleSelection[]
+
+  @@index([tenantId])
+}
+
+/// Bulgu / CAPA (Düzeltici ve Önleyici Faaliyet) notu
+model AuditFinding {
+  id             String          @id @default(cuid())
+  tenantId       String
+  engagementId   String
+  authorId       String
+  entityType     String
+  entityId       String
+  severity       FindingSeverity
+  title          String
+  description    String
+  capaAction     String?
+  managementResponse String?
+  status         FindingStatus   @default(OPEN)
+  createdAt      DateTime        @default(now())
+  closedAt       DateTime?
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  engagement AssuranceEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+  author     User                @relation("FindingAuthor", fields: [authorId], references: [id])
+
+  @@index([tenantId, status])
+}
+
+/// Tekrarlanabilir (seed'li) denetim örneklemesi
+model SampleSelection {
+  id           String         @id @default(cuid())
+  engagementId String
+  method       SamplingMethod
+  population   String // ör. "InvoiceLine"
+  seed         String
+  sampleSize   Int
+  selectedIds  Json
+  createdBy    String
+  createdAt    DateTime       @default(now())
+
+  engagement AssuranceEngagement @relation(fields: [engagementId], references: [id], onDelete: Cascade)
+}

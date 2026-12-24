@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>
+  <cbc:ProfileID>TICARIFATURA</cbc:ProfileID>
+  <cbc:ID>ALU2026000088310</cbc:ID>
+  <cbc:UUID>4c7a9d22-1f5e-4a11-9c33-7e8f9a0b1c22</cbc:UUID>
+  <cbc:IssueDate>2026-04-18</cbc:IssueDate>
+  <cbc:InvoiceTypeCode>SATIS</cbc:InvoiceTypeCode>
+  <cbc:Note>CBAM Kapsamlı Alüminyum Hammadde Sevkiyatı</cbc:Note>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID schemeID="VKN">5019283745</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>MARMARA ALÜMİNYUM EKSTRÜZYON LTD. ŞTİ.</cbc:Name>
+      </cac:PartyName>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID schemeID="VKN">1234567890</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>ANADOLU METAL VE OTOMOTİV SANAYİ A.Ş.</cbc:Name>
+      </cac:PartyName>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+
+  <cac:LegalMonetaryTotal>
+    <cbc:PayableAmount currencyID="EUR">134500.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="TNE">45</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="EUR">112500.00</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>İşlenmemiş Alaşımlı Alüminyum Biyet (6060)</cbc:Name>
+      <cac:CommodityClassification>
+        <cbc:ItemClassificationCode listID="GTIP">76012080</cbc:ItemClassificationCode>
+      </cac:CommodityClassification>
+    </cac:Item>
+  </cac:InvoiceLine>
+
+  <cac:InvoiceLine>
+    <cbc:ID>2</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="KGM">8000</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="EUR">22000.00</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>Eloksallı Alüminyum Şasi Ara Profili</cbc:Name>
+      <cbc:Description>GTİP eksik — İnsan Onayı (Human-in-the-Loop) kuyruğu testi</cbc:Description>
+    </cac:Item>
+  </cac:InvoiceLine>
+</Invoice>

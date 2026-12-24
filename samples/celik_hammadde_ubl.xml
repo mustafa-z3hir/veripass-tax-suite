@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2"
+  xmlns:ext="urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>
+  <cbc:ProfileID>TICARIFATURA</cbc:ProfileID>
+  <cbc:ID>CLK2026000019402</cbc:ID>
+  <cbc:CopyIndicator>false</cbc:CopyIndicator>
+  <cbc:UUID>3a9e1b7c-2d4f-4810-b5e6-1c2d3e4f5a60</cbc:UUID>
+  <cbc:IssueDate>2026-04-08</cbc:IssueDate>
+  <cbc:IssueTime>10:15:30</cbc:IssueTime>
+  <cbc:InvoiceTypeCode>SATIS</cbc:InvoiceTypeCode>
+  <cbc:Note>CBAM Kapsamlı Hammadde Sevkiyatı — EN 10204 3.1 Sertifikalı</cbc:Note>
+  <cbc:DocumentCurrencyCode>EUR</cbc:DocumentCurrencyCode>
+  <cbc:LineCountNumeric>2</cbc:LineCountNumeric>
+
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID schemeID="VKN">3840192837</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>EREĞLİ YASSI ÇELİK ÜRETİM A.Ş.</cbc:Name>
+      </cac:PartyName>
+      <cac:PostalAddress>
+        <cbc:CitySubdivisionName>Kdz. Ereğli</cbc:CitySubdivisionName>
+        <cbc:CityName>Zonguldak</cbc:CityName>
+        <cac:Country>
+          <cbc:Name>Türkiye</cbc:Name>
+        </cac:Country>
+      </cac:PostalAddress>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID schemeID="VKN">1234567890</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>ANADOLU METAL VE OTOMOTİV SANAYİ A.Ş.</cbc:Name>
+      </cac:PartyName>
+      <cac:PostalAddress>
+        <cbc:CitySubdivisionName>Gebze OSB</cbc:CitySubdivisionName>
+        <cbc:CityName>Kocaeli</cbc:CityName>
+        <cac:Country>
+          <cbc:Name>Türkiye</cbc:Name>
+        </cac:Country>
+      </cac:PostalAddress>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+
+  <cac:TaxTotal>
+    <cbc:TaxAmount currencyID="EUR">24300.00</cbc:TaxAmount>
+  </cac:TaxTotal>
+
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="EUR">121500.00</cbc:LineExtensionAmount>
+    <cbc:TaxExclusiveAmount currencyID="EUR">121500.00</cbc:TaxExclusiveAmount>
+    <cbc:TaxInclusiveAmount currencyID="EUR">145800.00</cbc:TaxInclusiveAmount>
+    <cbc:PayableAmount currencyID="EUR">145800.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="TNE">150</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="EUR">108000.00</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>Sıcak Haddelenmiş Rulo Sac (HRC S235JR)</cbc:Name>
+      <cbc:Description>Kalınlık 3.0mm, Genişlik 1250mm — Döküm No: H26-9914</cbc:Description>
+      <cac:CommodityClassification>
+        <cbc:ItemClassificationCode listID="GTIP">72083900</cbc:ItemClassificationCode>
+      </cac:CommodityClassification>
+    </cac:Item>
+    <cac:Price>
+      <cbc:PriceAmount currencyID="EUR">720.00</cbc:PriceAmount>
+    </cac:Price>
+  </cac:InvoiceLine>
+
+  <cac:InvoiceLine>
+    <cbc:ID>2</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="KGM">15000</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="EUR">13500.00</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>Soğuk Çekilmiş Alaşımlı Çelik Bağlantı Çubuğu</cbc:Name>
+      <cbc:Description>GTİP bilgisi eksik — İnsan Onayı (Human-in-the-Loop) testi için örnek</cbc:Description>
+    </cac:Item>
+    <cac:Price>
+      <cbc:PriceAmount currencyID="EUR">0.90</cbc:PriceAmount>
+    </cac:Price>
+  </cac:InvoiceLine>
+</Invoice>

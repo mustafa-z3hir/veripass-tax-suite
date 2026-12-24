@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>2.1</cbc:UBLVersionID>
+  <cbc:CustomizationID>TR1.2</cbc:CustomizationID>
+  <cbc:ProfileID>TICARIFATURA</cbc:ProfileID>
+  <cbc:ID>DGL2026000071520</cbc:ID>
+  <cbc:UUID>9b2e4f10-6c3a-4d8e-8f21-1a2b3c4d5e66</cbc:UUID>
+  <cbc:IssueDate>2026-04-15</cbc:IssueDate>
+  <cbc:InvoiceTypeCode>SATIS</cbc:InvoiceTypeCode>
+  <cbc:Note>Nisan 2026 Sanayi Proses Doğalgaz Tüketimi</cbc:Note>
+  <cbc:DocumentCurrencyCode>TRY</cbc:DocumentCurrencyCode>
+
+  <cac:AccountingSupplierParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID schemeID="VKN">7210448811</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>KOCAELİ DOĞALGAZ DAĞITIM A.Ş.</cbc:Name>
+      </cac:PartyName>
+    </cac:Party>
+  </cac:AccountingSupplierParty>
+
+  <cac:AccountingCustomerParty>
+    <cac:Party>
+      <cac:PartyIdentification>
+        <cbc:ID schemeID="VKN">1234567890</cbc:ID>
+      </cac:PartyIdentification>
+      <cac:PartyName>
+        <cbc:Name>ANADOLU METAL VE OTOMOTİV SANAYİ A.Ş.</cbc:Name>
+      </cac:PartyName>
+    </cac:Party>
+  </cac:AccountingCustomerParty>
+
+  <cac:LegalMonetaryTotal>
+    <cbc:PayableAmount currencyID="TRY">1680000.00</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="SM3">120000</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="TRY">1400000.00</cbc:LineExtensionAmount>
+    <cac:Item>
+      <cbc:Name>Sanayi Proses Doğalgaz Tüketimi (Isıl İşlem Fırını)</cbc:Name>
+      <cbc:Description>Sayaç No: DG-90218 — 01.04.2026 - 15.04.2026</cbc:Description>
+    </cac:Item>
+  </cac:InvoiceLine>
+</Invoice>

@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: veripass-suite-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: complyos
+      POSTGRES_PASSWORD: complyos_dev_pw
+      POSTGRES_DB: complyos
+      TZ: Europe/Istanbul
+    ports:
+      - "5433:5432"
+    volumes:
+      - complyos_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U complyos -d complyos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  complyos_pgdata:
