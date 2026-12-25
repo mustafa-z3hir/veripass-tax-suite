@@ -69,3 +69,6 @@ npm test            # Vitest birim testleri (CBAM, UBL-TR, AuditLog, DPP, RBAC, 
 npm run build       # Next.js production build
 npm run verify      # Hepsi bir arada
 ```
+
+## Brand & Trademark Notice
+The source code is licensed under MIT, however the **VERIPASS** name, brand identity, and logos are proprietary to **Mustafa Işık** and may not be used in forks or derivative deployments without written permission.
